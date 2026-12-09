@@ -1,14 +1,12 @@
 #include "memory.h"
 #include "cartridge.h"
-
+#include "apu.h"
 // From my understanding, there macros should help the branch predictor.
 // But from my profiling it doesn't seem to be make any difference. From what i read this is dependant on the platform you run the code on.
 #define LIKELY(x) (__builtin_expect(!!(x), 1))
 #define UNLIKELY(x) (__builtin_expect(!!(x), 0))
 
 // This file has the implementation for ALL the memory related functions.
-
-// TODO : When Emulator reaches 60 fps, implement Mappers
 
 byte cpu_read(uint16_t addr)
 {
@@ -75,9 +73,14 @@ void cpu_write(uint16_t addr, byte data)
     {
         ppu_write_from_cpu(addr & 0x0007, data);
     }
-    else if (addr >= 0x4000 && addr <= 0x4013)
+    else if (addr >= 0x4000 && addr <= 0x4007)
     {
-        // Those are
+        pulse_write(pulse[(addr & 0b0100) >> 2], (addr & 0xFF), data);
+    }
+    else if (addr >= 0x4008 && addr <= 0x4013)
+    {
+        //do notihng!
+        return;
     }
     else if (addr == 0x4014) // OAMDMA
     {
@@ -91,7 +94,7 @@ void cpu_write(uint16_t addr, byte data)
         extern uint32_t remaining_cycles;
         remaining_cycles += 513;
     }
-    else if (addr == 0x4016 || addr == 0x4017)
+    else if (addr == 0x4016) // $4017 writes are the APU frame counter, not a strobe
     {
         static byte prev_write = 0;
         if ((prev_write & 1) == 1 && (data & 1) == 0)
