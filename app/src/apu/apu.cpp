@@ -4,20 +4,22 @@
 Pulse pulse[2];
 static const uint8_t duty_table[4] = {0b01000000, 0b0110000, 0b01111000, 0b10011111};
 
+static bool is_apu_clock = true;
+
 void apu_init()
 {
     memset(pulse, 0, sizeof(pulse));
     pulse[0].is_pulse1 = true;
+    is_apu_clock = false;
 }
 
 // Steps the APU one clock cycle. The APU clock is 2 times slower than the CPU clock;
 // Gets called every CPU clock cycle.
-static bool is_apu_clock = true;
+
 void apu_clock(){
     if(is_apu_clock){
         pulse_clock_timer(pulse[0]);
         pulse_clock_timer(pulse[1]);
-
     }
     is_apu_clock = !is_apu_clock;
 }
