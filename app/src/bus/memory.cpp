@@ -28,10 +28,11 @@ byte cpu_read(uint16_t addr)
         byte data = ppu_read_from_cpu(addr & 0x0007);
         return data;
     }
-    else if (UNLIKELY(addr >= 0x4000 && addr <= 0x4015))
+    else if (UNLIKELY(addr == 0x4015))
     {
-        // Those are Audio Registers. Not yet implemented!
-        return 0;
+        // APU status. $4000-$4014 are write-only, so they fall through to the
+        // final "return 0" below.
+        return apu_status_read();
     }
     else if (UNLIKELY(addr == 0x4016 || addr == 0x4017))
     {
@@ -75,12 +76,15 @@ void cpu_write(uint16_t addr, byte data)
     }
     else if (addr >= 0x4000 && addr <= 0x4007)
     {
-        pulse_write(pulse[(addr & 0b0100) >> 2], (addr & 0xFF), data);
+        pulse_write(pulse[(addr & 0b0100) >> 2], (addr & 0b11), data);
     }
     else if (addr >= 0x4008 && addr <= 0x4013)
     {
-        //do notihng!
-        return;
+        // Triangle, noise and DMC: not implemented yet.
+    }
+    else if (addr == 0x4015)
+    {
+        apu_status_write(data);
     }
     else if (addr == 0x4014) // OAMDMA
     {
