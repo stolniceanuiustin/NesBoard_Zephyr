@@ -4,6 +4,13 @@ NES emulator on the ZedBoard (Zynq-7000) under Zephyr. App is in `app/`, boot
 files for flashing are in `bitstreams/nes_emulator/`, flashing tool is the
 `tools/zfpga` submodule. Hardware details: `README.md`.
 
+## Current work: APU (sound)
+
+Read `STATE.md` before doing anything on audio. It says what is done, what is
+left to finish the pulse channel, the known bugs, and **how the user wants to
+work** (they write the emulation logic; explain first, one small step at a
+time). Update it at the end of each session.
+
 ## Workspace layout
 
 This repo is a west manifest repo. zfpga must run from a west workspace:
