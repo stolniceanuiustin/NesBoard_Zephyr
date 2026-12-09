@@ -44,6 +44,7 @@ struct Pulse
     uint8_t sweep_divider; // sweep
 };
 
+
 extern Pulse pulse[2];
 
 void apu_init();
@@ -52,7 +53,13 @@ void apu_init();
 // reg = 0..3 is the register within the channel (address & 3).
 void pulse_write(Pulse &p, uint8_t reg, uint8_t value);
 void pulse_clock_timer(Pulse &p);
+void pulse_clock_length(Pulse &p);
 void apu_clock();
 
 uint8_t pulse_output(const Pulse &p);
+void apu_status_write(uint8_t value);
+uint8_t apu_status_read();
+void apu_clock_quarter_frame();
+void apu_clock_half_frame();
+
 #endif
