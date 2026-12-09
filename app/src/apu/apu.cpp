@@ -2,7 +2,7 @@
 #include <string.h>
 
 Pulse pulse[2];
-static const uint8_t duty_table[4] = {0b01000000, 0b0110000, 0b01111000, 0b10011111};
+static const uint8_t duty_table[4] = {0b01000000, 0b01100000, 0b01111000, 0b10011111};
 
 static bool is_apu_clock = true;
 
@@ -60,5 +60,15 @@ void pulse_clock_timer(Pulse &p){
     }
     else {
         p.timer = p.timer - 1;
+    }
+}
+
+// Returns a 4 bit value that is going to be sent to an internal DAC 
+uint8_t pulse_output(const Pulse &p){
+    if( !(duty_table[p.duty] & (1 << (7 - p.seq_pos))) || p.timer_period < 8){
+        return 0;
+    }
+    else{
+        return p.volume;
     }
 }
