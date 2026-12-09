@@ -10,6 +10,7 @@
 #include "virtual_screen.h"
 #include "nes_controller.h"
 #include "fb_udp.h"
+#include "apu.h"
 
 LOG_MODULE_REGISTER(nes_main, LOG_LEVEL_INF);
 
@@ -103,6 +104,7 @@ static void emu_thread_fn(void *p1, void *p2, void *p3)
 
             for (int j = 0; j < cpu_ticks; j++) {
                 cpu_clock();
+                apu_clock();
             }
         } while (!RENDER_ENABLED);
 
@@ -167,6 +169,7 @@ int main(void)
     cpu_init();
     cpu_reset();
     ppu_init();
+    apu_init();
 
     if (fb_udp_init() == 0) {
         net_ready = true;
