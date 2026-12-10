@@ -19,6 +19,7 @@ static const uint32_t quarter_frame_clock_cnt = 7457;
 static const uint32_t half_frame_clock_cnt = 14913;
 static const uint32_t third_quarter_clock_cnt = 22371;
 static const uint32_t frame_clock_cnt = 29829;
+static const uint32_t five_step_clock_cnt = 37281;
 
 static bool irq_inhibit = false;
 
@@ -111,16 +112,16 @@ void pulse_clock_envelope(Pulse &p){
             else if(p.halt_loop){
                 p.env_decay = 15;
             }
-            else {
+        }
+        else {
                 p.env_divider--;
-            }
         }
     }
 }
 
 // Returns a 4 bit value that is going to be sent to an internal DAC
 uint8_t pulse_output(const Pulse &p){
-    if( !(duty_table[p.duty] & (1 << (7 - p.seq_pos))) || p.timer_period < 8 || p.length == 0){
+    if( !(duty_table[p.duty] & (1 << (7 - p.seq_pos))) || p.timer_period < 8 || p.length == 0 || pulse_sweep_target(p) > 0x7FF){
         return 0;
     }
     else{
@@ -143,6 +144,31 @@ void apu_status_write(uint8_t value){
     }
 }
 
+uint16_t pulse_sweep_target(const Pulse& p){
+    uint16_t target_period = 0;
+    if(!p.sweep_negate){
+       target_period = p.timer_period + (p.timer_period >> p.sweep_shift);   
+    }
+    else{
+        int16_t change_ammount = p.timer_period >> p.sweep_shift;
+        if(p.is_pulse1)
+        {
+            if(p.timer_period - change_ammount - 1 >= 0)
+            {
+                target_period = p.timer_period - change_ammount - 1;
+            }
+            else target_period = 0;
+        }
+        else{
+            if(p.timer_period - change_ammount >= 0)
+            {
+                target_period = p.timer_period - change_ammount;
+            }
+            else target_period = 0;
+        }
+    }
+    return target_period;
+}
 // $4015 read: each bit reports "length counter > 0", NOT "enabled".
 // Games poll this to find out when a note has ended.
 uint8_t apu_status_read(){
@@ -156,14 +182,18 @@ uint8_t apu_status_read(){
     return value;
 }
 
-// Quarter frame (~240 Hz): envelopes. Filled in with the envelope step.
+// Quarter frame (~240 Hz): envelopes
 void apu_clock_quarter_frame(){
+    pulse_clock_envelope(pulse[0]);
+    pulse_clock_envelope(pulse[1]);
 }
 
 // Half frame (~120 Hz): length counters (sweep later).
 void apu_clock_half_frame(){
     pulse_clock_length(pulse[0]);
-    pulse_clock_length(pulse[1]);
+    pulse_clock_length(pulse[1]);  
+    pulse_clock_sweep(pulse[0]);
+    pulse_clock_sweep(pulse[1]);
 }
 
 
@@ -182,11 +212,48 @@ void apu_frame_counter_clock(){
             apu_clock_quarter_frame();
             break;
         case frame_clock_cnt:               // 29829
+            if(mode == 4){
+                apu_clock_quarter_frame();
+                apu_clock_half_frame();
+            }                               // 5-step: nothing here
+            break;
+        case frame_clock_cnt + 1:           // 29830: wrap (4-step)
+            if(mode == 4){
+                cycle_counter = 0;
+            }
+            break;
+        case five_step_clock_cnt:           // 37281 (5-step only)
             apu_clock_quarter_frame();
             apu_clock_half_frame();
             break;
-        case frame_clock_cnt + 1:           // 29830: wrap
+        case five_step_clock_cnt + 1:       // 37282: wrap (5-step)
             cycle_counter = 0;
             break;
+    }
+}
+
+void pulse_clock_sweep(Pulse &p){
+    uint16_t target = pulse_sweep_target(p);
+    if(p.sweep_divider == 0 && p.sweep_enabled && p.sweep_shift != 0 && p.timer_period >= 8 && target <= 0x7FF){
+        p.timer_period = target;
+    }
+    if(p.sweep_divider == 0 || p.sweep_reload){
+        p.sweep_divider = p.sweep_period;
+        p.sweep_reload = false;
+    }
+    else{
+        p.sweep_divider--;
+    }
+}
+// $4017 write: MI-- ----. M = mode (0: 4-step, 1: 5-step), I = IRQ inhibit.
+// Restarts the sequence; in 5-step mode a quarter and half frame tick fire at once.
+// (Real hardware delays the reset by 3-4 CPU cycles; not modelled.)
+void apu_frame_counter_write(uint8_t value){
+    mode = (value & 0b10000000) ? 5 : 4;
+    irq_inhibit = value & 0b01000000;
+    cycle_counter = 0;
+    if(mode == 5){
+        apu_clock_quarter_frame();
+        apu_clock_half_frame();
     }
 }

@@ -54,6 +54,7 @@ void apu_init();
 void pulse_write(Pulse &p, uint8_t reg, uint8_t value);
 void pulse_clock_timer(Pulse &p);
 void pulse_clock_length(Pulse &p);
+void pulse_clock_envelope(Pulse &p);
 void apu_clock();
 
 uint8_t pulse_output(const Pulse &p);
@@ -61,5 +62,8 @@ void apu_status_write(uint8_t value);
 uint8_t apu_status_read();
 void apu_clock_quarter_frame();
 void apu_clock_half_frame();
+void apu_frame_counter_write(uint8_t value);
 void apu_frame_counter_clock();
+uint16_t pulse_sweep_target(const Pulse& p);
+void pulse_clock_sweep(Pulse &p);
 #endif
