@@ -11,3 +11,4 @@ roms/*
 # Local notes for working with Claude, not part of the repo
 CLAUDE.md
 STATE.md
+tests/apu_host/test_apu
