@@ -86,6 +86,10 @@ void cpu_write(uint16_t addr, byte data)
     {
         apu_status_write(data);
     }
+    else if (addr == 0x4017)
+    {
+        apu_frame_counter_write(data);
+    }
     else if (addr == 0x4014) // OAMDMA
     {
         // Writing in this register triggers a DMA between ram and the PPU object attribute memory
