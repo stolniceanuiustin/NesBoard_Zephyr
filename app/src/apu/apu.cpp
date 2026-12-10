@@ -14,6 +14,12 @@ static bool is_apu_clock = true;
 
 static uint32_t cycle_counter = 0;
 static uint8_t mode = 4;
+
+static const uint32_t quarter_frame_clock_cnt = 7457;
+static const uint32_t half_frame_clock_cnt = 14913;
+static const uint32_t third_quarter_clock_cnt = 22371;
+static const uint32_t frame_clock_cnt = 29829;
+
 static bool irq_inhibit = false;
 
 void apu_init()
@@ -23,14 +29,15 @@ void apu_init()
     is_apu_clock = false;
 
     cycle_counter = 0;
-    uint8_t mode = 4;
-    bool irq_inhibit = false;
+    mode = 4;
+    irq_inhibit = false;
 }
 
 // Steps the APU one clock cycle. The APU clock is 2 times slower than the CPU clock;
 // Gets called every CPU clock cycle.
 
 void apu_clock(){
+    apu_frame_counter_clock();
     if(is_apu_clock){
         pulse_clock_timer(pulse[0]);
         pulse_clock_timer(pulse[1]);
@@ -90,13 +97,34 @@ void pulse_clock_length(Pulse &p){
     }
 }
 
+void pulse_clock_envelope(Pulse &p){
+    if(p.env_start){
+        p.env_start = false;
+        p.env_decay = 15;
+        p.env_divider = p.volume;
+    }
+    else{
+        if(p.env_divider == 0){
+            p.env_divider = p.volume;
+            if(p.env_decay > 0)    
+                p.env_decay--;
+            else if(p.halt_loop){
+                p.env_decay = 15;
+            }
+            else {
+                p.env_divider--;
+            }
+        }
+    }
+}
+
 // Returns a 4 bit value that is going to be sent to an internal DAC
 uint8_t pulse_output(const Pulse &p){
     if( !(duty_table[p.duty] & (1 << (7 - p.seq_pos))) || p.timer_period < 8 || p.length == 0){
         return 0;
     }
     else{
-        return p.volume;
+        return p.constant ? p.volume : p.env_decay;
     }
 }
 
@@ -126,4 +154,39 @@ uint8_t apu_status_read(){
         value |= 0b10;
     }
     return value;
+}
+
+// Quarter frame (~240 Hz): envelopes. Filled in with the envelope step.
+void apu_clock_quarter_frame(){
+}
+
+// Half frame (~120 Hz): length counters (sweep later).
+void apu_clock_half_frame(){
+    pulse_clock_length(pulse[0]);
+    pulse_clock_length(pulse[1]);
+}
+
+
+// Called every CPU cycle
+void apu_frame_counter_clock(){
+    cycle_counter += 1;
+    switch(cycle_counter){
+        case quarter_frame_clock_cnt:       // 7457
+            apu_clock_quarter_frame();
+            break;
+        case half_frame_clock_cnt:          // 14913
+            apu_clock_quarter_frame();
+            apu_clock_half_frame();
+            break;
+        case third_quarter_clock_cnt:       // 22371
+            apu_clock_quarter_frame();
+            break;
+        case frame_clock_cnt:               // 29829
+            apu_clock_quarter_frame();
+            apu_clock_half_frame();
+            break;
+        case frame_clock_cnt + 1:           // 29830: wrap
+            cycle_counter = 0;
+            break;
+    }
 }

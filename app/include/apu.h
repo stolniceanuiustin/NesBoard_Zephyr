@@ -61,5 +61,5 @@ void apu_status_write(uint8_t value);
 uint8_t apu_status_read();
 void apu_clock_quarter_frame();
 void apu_clock_half_frame();
-
+void apu_frame_counter_clock();
 #endif
