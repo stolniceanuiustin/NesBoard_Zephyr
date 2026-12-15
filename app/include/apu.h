@@ -78,10 +78,11 @@ void pulse_clock_envelope(Pulse &p);
 void apu_clock();
 uint8_t pulse_output(const Pulse &p);
 
-
 // =========== TRIANGLE ==========
 void triangle_write(Triangle &t, uint8_t reg, uint8_t value);
 void triangle_clock_timer(Triangle &t);
+void triangle_clock_linear(Triangle &t);
+void triangle_clock_length(Triangle &t);
 
 void apu_status_write(uint8_t value);
 uint8_t apu_status_read();
