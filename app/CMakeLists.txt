@@ -19,6 +19,8 @@ target_sources(app PRIVATE
     src/bus/cartridge.cpp
     src/bus/globals.cpp
     src/apu/apu.cpp
+    src/apu/apu_pulse.cpp
+    src/apu/apu_triangle.cpp
     src/input/nes_controller.cpp
     src/video/fb_udp.c
 )

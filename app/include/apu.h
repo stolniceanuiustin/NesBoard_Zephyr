@@ -44,20 +44,41 @@ struct Pulse
     uint8_t sweep_divider; // sweep
 };
 
-
 extern Pulse pulse[2];
+
+struct Triangle {
+    bool control;
+    uint8_t linear_reload_value;
+
+    uint16_t timer_period;
+    uint8_t length; //loaded from a length_table indexed by the top 5 bits of 400B
+
+    bool enabled;
+
+    uint16_t timer;
+    uint8_t seq_pos; //indexes the tri_table[]
+    uint8_t linear_counter;
+    bool linear_reload; //set by a write to 400B
+};
+
+extern Triangle triangle;
+
+// 5-bit index -> length counter load value (defined in apu.cpp).
+extern const uint8_t length_table[32];
 
 void apu_init();
 
 // Decode a write to one of the four pulse registers.
 // reg = 0..3 is the register within the channel (address & 3).
+// ========== PULSE ==================
 void pulse_write(Pulse &p, uint8_t reg, uint8_t value);
 void pulse_clock_timer(Pulse &p);
 void pulse_clock_length(Pulse &p);
 void pulse_clock_envelope(Pulse &p);
 void apu_clock();
-
 uint8_t pulse_output(const Pulse &p);
+
+
 void apu_status_write(uint8_t value);
 uint8_t apu_status_read();
 void apu_clock_quarter_frame();
