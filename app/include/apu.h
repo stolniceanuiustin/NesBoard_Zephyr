@@ -79,6 +79,9 @@ void apu_clock();
 uint8_t pulse_output(const Pulse &p);
 
 
+// =========== TRIANGLE ==========
+void triangle_write(Triangle &t, uint8_t reg, uint8_t value);
+
 void apu_status_write(uint8_t value);
 uint8_t apu_status_read();
 void apu_clock_quarter_frame();
