@@ -20,6 +20,12 @@ static int failures = 0, checks = 0;
 
 static void cpu_cycles(int n) { while (n-- > 0) apu_clock(); }
 
+// $4017 write, then run the 3-4 cycle restart delay so the counter sits at 0.
+static void write_4017(uint8_t v) {
+    apu_frame_counter_write(v);
+    while (apu_frame_reset_pending()) apu_clock();
+}
+
 // Fresh APU, both pulse channels enabled.
 static void fresh() {
     apu_init();
@@ -431,7 +437,7 @@ TEST(frame_apu_timer_runs_at_half_cpu_rate) {
 TEST(frame_write_4017_resets_counter) {
     setup_length_watch();
     cpu_cycles(10000);
-    apu_frame_counter_write(0x00);                        // 4-step, restart
+    write_4017(0x00);                        // 4-step, restart
     cpu_cycles(14912); CHECK_EQ(pulse[0].length, 254);
     cpu_cycles(1);     CHECK_EQ(pulse[0].length, 253);
 }
@@ -439,13 +445,15 @@ TEST(frame_write_4017_resets_counter) {
 TEST(frame_5step_immediate_tick) {
     setup_length_watch();
     apu_frame_counter_write(0x80);
+    CHECK_EQ(pulse[0].length, 254);                       // not yet: restart is delayed
+    while (apu_frame_reset_pending()) apu_clock();
     CHECK_EQ(pulse[0].length, 253);                       // half frame fired at once
     CHECK_EQ(pulse[0].env_start, 0);                      // quarter frame fired at once
 }
 
 TEST(frame_5step_sequence) {
     setup_length_watch();
-    apu_frame_counter_write(0x80);                        // length 253
+    write_4017(0x80);                        // length 253
     cpu_cycles(14913); CHECK_EQ(pulse[0].length, 252);
     cpu_cycles(14916); CHECK_EQ(pulse[0].length, 252);    // 29829: nothing in 5-step
     cpu_cycles(1);     CHECK_EQ(pulse[0].length, 252);    // 29830: no wrap
@@ -456,10 +464,52 @@ TEST(frame_5step_sequence) {
 
 TEST(frame_5step_back_to_4step) {
     setup_length_watch();
-    apu_frame_counter_write(0x80);                        // 253
-    apu_frame_counter_write(0x00);
+    write_4017(0x80);                        // 253
+    write_4017(0x00);
     cpu_cycles(14913); CHECK_EQ(pulse[0].length, 252);
     cpu_cycles(14916); CHECK_EQ(pulse[0].length, 251);    // 29829 ticks again
+}
+
+TEST(frame_write_delay_3_or_4_cycles) {
+    fresh();
+    apu_frame_counter_write(0x00);
+    int n = 0;
+    while (apu_frame_reset_pending()) { apu_clock(); n++; }
+    CHECK_EQ(n, 4);                                       // after init: between APU cycles
+    apu_clock();                                          // flip the APU/CPU cycle parity
+    apu_frame_counter_write(0x00);
+    n = 0;
+    while (apu_frame_reset_pending()) { apu_clock(); n++; }
+    CHECK_EQ(n, 3);                                       // now on an APU cycle
+}
+
+TEST(frame_irq_4step) {
+    fresh();
+    write_4017(0x00);
+    cpu_cycles(29827); CHECK_EQ(apu_irq_pending(), 0);
+    cpu_cycles(1);     CHECK_EQ(apu_irq_pending(), 1);    // 29828
+    CHECK_EQ(apu_status_read() & 0x40, 0x40);             // bit 6 set...
+    CHECK_EQ(apu_irq_pending(), 0);                       // ...and the read cleared it
+    cpu_cycles(1);     CHECK_EQ(apu_irq_pending(), 1);    // 29829 sets it again
+    cpu_cycles(1);     CHECK_EQ(apu_irq_pending(), 1);    // 29830
+    apu_status_read();
+    cpu_cycles(100);   CHECK_EQ(apu_irq_pending(), 0);    // not raised after the wrap
+}
+
+TEST(frame_irq_inhibit) {
+    fresh();
+    write_4017(0x40);
+    cpu_cycles(30000); CHECK_EQ(apu_irq_pending(), 0);
+    write_4017(0x00);
+    cpu_cycles(29830); CHECK_EQ(apu_irq_pending(), 1);
+    apu_frame_counter_write(0x40);                        // inhibit clears the flag at once
+    CHECK_EQ(apu_irq_pending(), 0);
+}
+
+TEST(frame_irq_not_in_5step) {
+    fresh();
+    write_4017(0x80);
+    cpu_cycles(40000); CHECK_EQ(apu_irq_pending(), 0);
 }
 
 int main() {
@@ -504,6 +554,10 @@ int main() {
     RUN(frame_5step_immediate_tick);
     RUN(frame_5step_sequence);
     RUN(frame_5step_back_to_4step);
+    RUN(frame_write_delay_3_or_4_cycles);
+    RUN(frame_irq_4step);
+    RUN(frame_irq_inhibit);
+    RUN(frame_irq_not_in_5step);
     printf("\n%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

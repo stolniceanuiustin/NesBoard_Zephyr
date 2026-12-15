@@ -64,6 +64,8 @@ void apu_clock_quarter_frame();
 void apu_clock_half_frame();
 void apu_frame_counter_write(uint8_t value);
 void apu_frame_counter_clock();
+bool apu_irq_pending();
+bool apu_frame_reset_pending();
 uint16_t pulse_sweep_target(const Pulse& p);
 void pulse_clock_sweep(Pulse &p);
 #endif

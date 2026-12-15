@@ -10,7 +10,7 @@ static const uint8_t length_table[32] = {
     10, 254, 20,  2, 40,  4, 80,  6, 160,  8, 60, 10, 14, 12, 26, 14,
     12,  16, 24, 18, 48, 20, 96, 22, 192, 24, 72, 26, 16, 28, 32, 30};
 
-static bool is_apu_clock = true;
+static bool is_apu_clock = false;
 
 static uint32_t cycle_counter = 0;
 static uint8_t mode = 4;
@@ -22,6 +22,11 @@ static const uint32_t frame_clock_cnt = 29829;
 static const uint32_t five_step_clock_cnt = 37281;
 
 static bool irq_inhibit = false;
+static bool frame_irq = false;       // frame interrupt flag, read/cleared via $4015 bit 6
+
+// A $4017 write takes effect a few CPU cycles later (see apu_frame_counter_write).
+static uint8_t reset_delay = 0;      // CPU cycles left until the pending reset, 0 = none
+static uint8_t pending_mode = 4;
 
 void apu_init()
 {
@@ -32,6 +37,9 @@ void apu_init()
     cycle_counter = 0;
     mode = 4;
     irq_inhibit = false;
+    frame_irq = false;
+    reset_delay = 0;
+    pending_mode = 4;
 }
 
 // Steps the APU one clock cycle. The APU clock is 2 times slower than the CPU clock;
@@ -179,6 +187,10 @@ uint8_t apu_status_read(){
     if (pulse[1].length > 0) {
         value |= 0b10;
     }
+    if (frame_irq) {
+        value |= 0b01000000;
+    }
+    frame_irq = false;      // reading $4015 acknowledges the frame IRQ
     return value;
 }
 
@@ -199,7 +211,21 @@ void apu_clock_half_frame(){
 
 // Called every CPU cycle
 void apu_frame_counter_clock(){
+    if(reset_delay > 0 && --reset_delay == 0){
+        mode = pending_mode;
+        cycle_counter = 0;
+        if(mode == 5){
+            apu_clock_quarter_frame();
+            apu_clock_half_frame();
+        }
+        return;
+    }
     cycle_counter += 1;
+    // 4-step mode raises the frame IRQ on three consecutive cycles.
+    if(mode == 4 && !irq_inhibit &&
+       cycle_counter >= frame_clock_cnt - 1 && cycle_counter <= frame_clock_cnt + 1){
+        frame_irq = true;
+    }
     switch(cycle_counter){
         case quarter_frame_clock_cnt:       // 7457
             apu_clock_quarter_frame();
@@ -246,14 +272,24 @@ void pulse_clock_sweep(Pulse &p){
     }
 }
 // $4017 write: MI-- ----. M = mode (0: 4-step, 1: 5-step), I = IRQ inhibit.
-// Restarts the sequence; in 5-step mode a quarter and half frame tick fire at once.
-// (Real hardware delays the reset by 3-4 CPU cycles; not modelled.)
+// The inhibit bit acts at once (setting it clears the frame IRQ flag). The
+// sequence restart, and in 5-step mode the immediate quarter+half tick, happen
+// 3 CPU cycles later if the write lands on an APU cycle, 4 if between them.
 void apu_frame_counter_write(uint8_t value){
-    mode = (value & 0b10000000) ? 5 : 4;
     irq_inhibit = value & 0b01000000;
-    cycle_counter = 0;
-    if(mode == 5){
-        apu_clock_quarter_frame();
-        apu_clock_half_frame();
+    if(irq_inhibit){
+        frame_irq = false;
     }
+    pending_mode = (value & 0b10000000) ? 5 : 4;
+    reset_delay = is_apu_clock ? 3 : 4;
+}
+
+// True while the frame IRQ line is asserted. The CPU ORs this into its IRQ check.
+bool apu_irq_pending(){
+    return frame_irq;
+}
+
+// True between a $4017 write and the delayed restart it triggers.
+bool apu_frame_reset_pending(){
+    return reset_delay > 0;
 }

@@ -9,6 +9,7 @@
 #include "cpu.h"
 #include "ppu.h"
 #include "cpu_vars.h"
+#include "apu.h"
 // #include "tracer.h"
 
 
@@ -466,7 +467,9 @@ void cpu_clock()
         }
         // Maskable IRQ (e.g. MMC3 scanline counter). Level-triggered: it stays
         // pending until the mapper acknowledges it; the I flag gates delivery.
-        if (pending_irq && I == 0)
+        // The APU frame IRQ is level-triggered: it stays asserted until the game
+        // reads $4015, so it is not cleared here.
+        if ((pending_irq || apu_irq_pending()) && I == 0)
         {
             trigger_irq();
             pending_irq = false;
